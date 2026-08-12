@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Animación LRC Karaoke Móvil</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #0d0e15;
+      color: #777;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* Layout principal para móvil en columna */
+    .app-wrapper {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      height: 100vh;
+      height: 100dvh; /* Soporte para visores dinámicos en móviles */
+      padding: env(safe-area-inset-top, 20px) 20px env(safe-area-inset-bottom, 20px) 20px;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Fondo animado */
+    .music-bg {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      top: 0;
+      left: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .note {
+      position: absolute;
+      color: rgba(255, 255, 255, 0.12);
+      font-size: clamp(1.5rem, 4vw, 2.2rem);
+      animation: floatNote 6s linear infinite;
+    }
+
+    @keyframes floatNote {
+      0% {
+        transform: translateY(105vh) scale(0.8) rotate(0deg);
+        opacity: 0;
+      }
+      20% { opacity: 0.5; }
+      80% { opacity: 0.5; }
+      100% {
+        transform: translateY(-10vh) scale(1.2) rotate(360deg);
+        opacity: 0;
+      }
+    }
+
+    /* Encabezado / Timer */
+    .header {
+      width: 100%;
+      display: flex;
+      justify-content: flex-end;
+      padding-top: 10px;
+    }
+
+    #timer {
+      color: rgba(255, 255, 255, 0.3);
+      font-size: 0.9rem;
+      font-family: monospace;
+      letter-spacing: 1px;
+    }
+
+    /* ÁREA CENTRAL: Contenedor principal de la letra */
+    .content-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      max-width: 500px;
+      text-align: center;
+    }
+
+    #lyrics-container {
+      width: 100%;
+      font-size: clamp(1.3rem, 6vw, 2rem);
+      min-height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .line {
+      display: none;
+      opacity: 0;
+      transition: opacity 0.3s ease-in-out;
+      width: 100%;
+      word-wrap: break-word;
+    }
+
+    .line.visible {
+      display: block;
+      opacity: 1;
+    }
+
+    .word {
+      display: inline-block;
+      margin: 3px 4px;
+      color: #555869;
+      transition: color 0.2s ease, transform 0.2s ease, text-shadow 0.2s ease;
+    }
+
+    .word.active {
+      color: #ffffff;
+      font-weight: bold;
+      transform: scale(1.15);
+      text-shadow: 0 0 12px rgba(255, 255, 255, 0.9), 0 0 25px rgba(59, 130, 246, 0.6);
+    }
+
+    .word.passed {
+      color: #e2e8f0;
+    }
+
+    #instrumental-indicator {
+      display: none;
+      font-size: clamp(1.8rem, 7vw, 2.5rem);
+      color: #3b82f6;
+      animation: pulse 1.5s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 0.5; }
+      50% { transform: scale(1.2); opacity: 1; }
+    }
+
+    /* PIE DE PÁGINA: Estado y Controles */
+    .footer {
+      width: 100%;
+      max-width: 400px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 10px;
+    }
+
+    #status {
+      color: rgba(255, 255, 255, 0.4);
+      font-size: 0.75rem;
+      font-family: monospace;
+      text-align: center;
+    }
+
+    #controls {
+      display: flex;
+      gap: 12px;
+      width: 100%;
+    }
+
+    #controls button {
+      flex: 1;
+      background-color: #2563eb;
+      color: white;
+      border: none;
+      padding: 16px 0;
+      font-size: 1rem;
+      font-weight: 600;
+      border-radius: 25px;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+      transition: all 0.2s;
+      user-select: none;
+    }
+
+    #controls button:active:not(:disabled) {
+      transform: scale(0.96);
+      background-color: #1d4ed8;
+    }
+
+    #controls button:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Fondo de notas musicales -->
+  <div class="music-bg" id="musicBg"></div>
+
+  <div class="app-wrapper">
+    <!-- Encabezado con tiempo -->
+    <div class="header">
+      <div id="timer">00:00.00</div>
+    </div>
+
+    <!-- Zona Central de Letras -->
+    <div class="content-area">
+      <div id="lyrics-container"></div>
+      <div id="instrumental-indicator">𝄞 🎼 𝄢</div>
+    </div>
+
+    <!-- Zona Inferior de Controles -->
+    <div class="footer">
+      <div id="status">⏳ Cargando audio desde GitHub...</div>
+      <div id="controls">
+        <button id="playBtn" disabled>▶ Play</button>
+        <button id="resetBtn" disabled>⟳ Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const AUDIO_URL = "https://raw.githubusercontent.com/dennisalex2002/dennis/93e73466063fc3b5b01ee140af012c271b28d9e1/Grupo%20Frontera%20-%20NUNCA%20LA%20OLVID%C3%89%20(Visualizer).mp3";
+
+    // Notas de fondo
+    const bgContainer = document.getElementById('musicBg');
+    const noteSymbols = ['𝄞', '🎵', '🎶', '♩', '♪', '♫', '♬'];
+    
+    for (let i = 0; i < 10; i++) {
+      const note = document.createElement('div');
+      note.className = 'note';
+      note.innerText = noteSymbols[Math.floor(Math.random() * noteSymbols.length)];
+      note.style.left = `${Math.random() * 90}%`;
+      note.style.animationDelay = `${Math.random() * 6}s`;
+      note.style.animationDuration = `${5 + Math.random() * 5}s`;
+      bgContainer.appendChild(note);
+    }
+
+    // Datos de la canción
+    const lyricsData = [
+      { start: 11.43, end: 16.50, words: [
+        { text: "Seguramente", time: 11.43 },
+        { text: "ya", time: 12.63 },
+        { text: "no", time: 13.45 },
+        { text: "piensas", time: 13.94 },
+        { text: "tanto", time: 14.55 },
+        { text: "en", time: 15.06 },
+        { text: "mí", time: 15.56 }
+      ]},
+      { start: 17.88, end: 22.00, words: [
+        { text: "Supuestamente", time: 17.88 },
+        { text: "alguien", time: 18.36 },
+        { text: "te", time: 19.35 },
+        { text: "está", time: 19.77 },
+        { text: "haciendo", time: 20.26 },
+        { text: "feliz", time: 20.91 }
+      ]},
+      { start: 23.58, end: 26.80, words: [
+        { text: "Eso", time: 23.58 },
+        { text: "me", time: 24.10 },
+        { text: "dicen", time: 24.49 },
+        { text: "pero", time: 24.91 },
+        { text: "no", time: 25.35 },
+        { text: "les", time: 25.67 },
+        { text: "creo", time: 26.04 }
+      ]},
+      { start: 27.12, end: 30.50, words: [
+        { text: "En", time: 27.12 },
+        { text: "amores", time: 27.67 },
+        { text: "como", time: 28.18 },
+        { text: "el", time: 29.12 },
+        { text: "nuestro", time: 29.65 }
+      ]},
+      { start: 30.92, end: 33.80, words: [
+        { text: "Los", time: 30.92 },
+        { text: "ojos", time: 31.35 },
+        { text: "no", time: 31.67 },
+        { text: "saben", time: 31.93 },
+        { text: "mentir", time: 32.25 }
+      ]},
+      { start: 34.66, end: 37.50, words: [
+        { text: "Yo", time: 34.66 },
+        { text: "nunca", time: 35.12 },
+        { text: "la", time: 35.36 },
+        { text: "olvidé", time: 35.58 }
+      ]}
+    ];
+
+    const container = document.getElementById('lyrics-container');
+    const instrumental = document.getElementById('instrumental-indicator');
+    const playBtn = document.getElementById('playBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const statusElement = document.getElementById('status');
+    const timerElement = document.getElementById('timer');
+
+    let lineElements = [];
+    let animationTimer = null;
+    let isPlaying = false;
+    let audioContext = null;
+    let audioBuffer = null;
+    let sourceNode = null;
+    let startTime = 0;
+    let pausedTime = 0;
+    let totalDuration = 0;
+
+    lyricsData.forEach((line, lIndex) => {
+      const lineDiv = document.createElement('div');
+      lineDiv.className = 'line';
+      lineDiv.id = `line-${lIndex}`;
+
+      const wordsList = [];
+      line.words.forEach((w) => {
+        const span = document.createElement('span');
+        span.className = 'word';
+        span.innerText = w.text;
+        lineDiv.appendChild(span);
+        wordsList.push({ element: span, time: w.time });
+      });
+
+      container.appendChild(lineDiv);
+      lineElements.push({
+        element: lineDiv,
+        start: line.start,
+        end: line.end,
+        words: wordsList
+      });
+    });
+
+    function formatTime(seconds) {
+      if (seconds < 0) seconds = 0;
+      const mins = Math.floor(seconds / 60);
+      const secs = Math.floor(seconds % 60);
+      const cent = Math.floor((seconds % 1) * 100);
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(cent).padStart(2, '0')}`;
+    }
+
+    function updateLyrics(currentTime) {
+      let isAnyLineActive = false;
+
+      lineElements.forEach(line => {
+        if (currentTime >= line.start && currentTime <= line.end) {
+          isAnyLineActive = true;
+          line.element.classList.add('visible');
+
+          line.words.forEach((w, idx) => {
+            const nextWordTime = line.words[idx + 1] ? line.words[idx + 1].time : line.end;
+
+            if (currentTime >= w.time && currentTime < nextWordTime) {
+              w.element.classList.add('active');
+              w.element.classList.remove('passed');
+            } else if (currentTime >= nextWordTime) {
+              w.element.classList.remove('active');
+              w.element.classList.add('passed');
+            } else {
+              w.element.classList.remove('active', 'passed');
+            }
+          });
+
+        } else {
+          line.element.classList.remove('visible');
+          line.words.forEach(w => w.element.classList.remove('active', 'passed'));
+        }
+      });
+
+      if (!isAnyLineActive && currentTime < totalDuration) {
+        instrumental.style.display = 'block';
+      } else {
+        instrumental.style.display = 'none';
+      }
+    }
+
+    function startAnimation() {
+      stopAnimation();
+
+      animationTimer = setInterval(() => {
+        const elapsedTime = pausedTime + (Date.now() - startTime) / 1000;
+
+        updateLyrics(elapsedTime);
+        timerElement.textContent = formatTime(elapsedTime);
+
+        if (elapsedTime >= totalDuration) {
+          stopAnimation();
+          isPlaying = false;
+          playBtn.textContent = '▶ Play';
+          statusElement.textContent = '✅ Canción finalizada';
+          instrumental.style.display = 'none';
+        }
+      }, 30);
+    }
+
+    function stopAnimation() {
+      if (animationTimer) {
+        clearInterval(animationTimer);
+        animationTimer = null;
+      }
+    }
+
+    function initAudioContext() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioContext.state === 'suspended') {
+        audioContext.resume();
+      }
+    }
+
+    function startPlayback() {
+      if (isPlaying) return;
+      if (!audioBuffer) {
+        statusElement.textContent = '⚠️ Cargando audio...';
+        return;
+      }
+
+      initAudioContext();
+
+      if (pausedTime >= totalDuration) {
+        resetPlayback();
+      }
+
+      isPlaying = true;
+      playBtn.textContent = '⏸ Pause';
+      statusElement.textContent = '▶ Reproduciendo...';
+
+      sourceNode = audioContext.createBufferSource();
+      sourceNode.buffer = audioBuffer;
+      sourceNode.connect(audioContext.destination);
+
+      startTime = Date.now();
+      sourceNode.start(0, pausedTime);
+
+      sourceNode.onended = () => {
+        if (isPlaying) {
+          pausePlayback();
+          statusElement.textContent = '⏹ Canción finalizada';
+          playBtn.textContent = '▶ Play';
+          instrumental.style.display = 'none';
+        }
+      };
+
+      startAnimation();
+    }
+
+    function pausePlayback() {
+      if (!isPlaying) return;
+
+      isPlaying = false;
+      playBtn.textContent = '▶ Play';
+
+      if (sourceNode) {
+        try {
+          sourceNode.stop();
+        } catch (e) {}
+        sourceNode = null;
+      }
+
+      const timerText = timerElement.textContent;
+      const parts = timerText.split(':');
+      const mins = parseInt(parts[0]);
+      const secs = parseFloat(parts[1]);
+      pausedTime = mins * 60 + secs;
+
+      statusElement.textContent = '⏸ Pausado';
+      stopAnimation();
+    }
+
+    function togglePlayback() {
+      if (isPlaying) {
+        pausePlayback();
+      } else {
+        startPlayback();
+      }
+    }
+
+    function resetPlayback() {
+      pausePlayback();
+      pausedTime = 0;
+      timerElement.textContent = '00:00.00';
+      playBtn.textContent = '▶ Play';
+      statusElement.textContent = '🔄 Reiniciado';
+      instrumental.style.display = 'none';
+
+      lineElements.forEach(line => {
+        line.element.classList.remove('visible');
+        line.words.forEach(w => w.element.classList.remove('active', 'passed'));
+      });
+    }
+
+    async function loadAudioFromGitHub() {
+      try {
+        const response = await fetch(AUDIO_URL);
+        if (!response.ok) throw new Error("Error de red");
+
+        const arrayBuffer = await response.arrayBuffer();
+
+        if (!audioContext) {
+          audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+        totalDuration = audioBuffer.duration;
+
+        playBtn.disabled = false;
+        resetBtn.disabled = false;
+        statusElement.textContent = '✅ Listo. Toca Play';
+      } catch (error) {
+        statusElement.textContent = '❌ Error al cargar audio';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadAudioFromGitHub);
+
+    playBtn.addEventListener('click', togglePlayback);
+    resetBtn.addEventListener('click', resetPlayback);
+  </script>
+
+</body>
+</html>
